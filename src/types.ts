@@ -1,3 +1,5 @@
+import type { AtUriString } from "@atproto/lex"
+
 export interface Cursors {
   all: number[]
   posts: {
@@ -5,7 +7,7 @@ export interface Cursors {
     ja: number[]
   }
   likes: {
-    all: string[]
+    all: AtUriString[]
     ja: string[]
   }
 }

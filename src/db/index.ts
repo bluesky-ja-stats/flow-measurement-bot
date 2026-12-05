@@ -1,12 +1,13 @@
-import SQLite from 'better-sqlite3'
-import { Kysely, Migrator, SqliteDialect } from 'kysely'
-import { migrationProvider } from './migration'
-import type { DatabaseSchema } from './types'
+import SqliteDb from 'better-sqlite3'
+import { Kysely, SqliteDialect } from 'kysely'
+import { Migrator } from 'kysely/migration'
+import { migrationProvider } from './migration.js'
+import type { DatabaseSchema } from './types.js'
 
-export function createDb(location: string): Database {
+export const createDb = (location: string): Database => {
   return new Kysely<DatabaseSchema>({
     dialect: new SqliteDialect({
-      database: new SQLite(location),
+      database: new SqliteDb(location),
     }),
   })
 }
@@ -17,4 +18,4 @@ export const migrateToLatest = async (db: Database) => {
   if (error) throw error
 }
 
-export type Database=Kysely<DatabaseSchema>
+export type Database = Kysely<DatabaseSchema>

@@ -1,7 +1,8 @@
 import { Jetstream } from 'atingester'
-import { AtpAgent, type AppBskyEmbedImages, type AppBskyFeedGetPosts, type AppBskyFeedPost } from '@atproto/api'
+import { AtpAgent, type AppBskyFeedGetPosts } from '@atproto/api'
+import type { AtUriString } from '@atproto/lex'
 import { XRPCError } from '@atproto/xrpc'
-import { HistoryPosterTable } from './db/types'
+import type { HistoryPosterTable } from './db/types.js'
 import {
   generateAllPosterImage,
   generateJpPosterImage,
@@ -11,10 +12,11 @@ import {
   generateDailyLikeImage,
   generateWeeklyPostImage,
   generateWeeklyLikeImage,
-} from './image'
-import type { Cursors, imageData, Posters } from './types'
-import type { BotContext } from './util/config'
-import { type Logger } from './util/logger'
+} from './image.js'
+import { app, com } from './lexicons/index.js'
+import type { Cursors, imageData, Posters } from './types.js'
+import type { BotContext } from './util/config.js'
+import { type Logger } from './util/logger.js'
 
 export const hourly = async (ctx: BotContext): Promise<void> => {
   ctx.logger.info('Start hourly job')
@@ -35,15 +37,15 @@ export const hourly = async (ctx: BotContext): Promise<void> => {
   const jetstream = new Jetstream({
     idResolver: ctx.idResolver,
     handleEvent: (evt) => {
-      if (cursors.all.length === 0 || evt.time_us < (cursors.all[0] + measureSecond*(10**6))) {
-        cursors.all.push(evt.time_us)
+      const time_us = Number(Date.parse(evt.timeUs).toString() + evt.timeUs.split('.')[1].slice(3, 6))
+      if (cursors.all.length === 0 || time_us < (cursors.all[0] + measureSecond*(10**6))) {
+        cursors.all.push(time_us)
         if (evt.event === 'create') {
-          if (evt.collection === 'app.bsky.feed.post') {
-            cursors.posts.all.push(evt.time_us)
-            if (isJa(evt.record)) cursors.posts.ja.push(evt.time_us)
-          } else if (evt.collection === 'app.bsky.feed.like') {
-            const subject = evt.record.subject as {uri: string, cid: string}
-            cursors.likes.all.push(subject.uri)
+          if (evt.collection === app.bsky.feed.post.$nsid && isPost(evt.record)) {
+            cursors.posts.all.push(time_us)
+            if (isJa(evt.record)) cursors.posts.ja.push(time_us)
+          } else if (evt.collection === app.bsky.feed.like.$nsid && isLike(evt.record)) {
+            cursors.likes.all.push(evt.record.subject.uri)
           }
         }
       } else {
@@ -53,17 +55,18 @@ export const hourly = async (ctx: BotContext): Promise<void> => {
     onInfo: ctx.logger.info,
     onError: (err: Error) => ctx.logger.error(err.message),
     service: ctx.cfg.jetstream.service,
-    compress: true,
-    filterCollections: ['app.bsky.feed.post', 'app.bsky.feed.like'],
+    compress: false,
+    filterCollections: [app.bsky.feed.post.$nsid, app.bsky.feed.like.$nsid],
     excludeIdentity: true,
     excludeAccount: true,
+    excludeSync: true,
   })
 
   await jetstream.start()
 
   ctx.logger.debug('close処理')
   const posts = await getAllPosts(ctx.agent, ctx.logger, cursors.likes.all)
-  for (const post of posts) if (isJa(post.record)) cursors.likes.ja.push(post.uri)
+  for (const post of posts) if (isPost(post.record) && isJa(post.record)) cursors.likes.ja.push(post.uri)
 
   // DBに保存
   await ctx.db.insertInto('history').values({ created_at: d.toISOString(), like_all: cursors.likes.all.length*60/measureSecond, like_jp: cursors.likes.ja.length*60/measureSecond, post_all: cursors.posts.all.length*60/measureSecond, post_jp: cursors.posts.ja.length*60/measureSecond }).execute()
@@ -71,7 +74,7 @@ export const hourly = async (ctx: BotContext): Promise<void> => {
   // DBからデータを取得しグラフを描画
   const historyPostData = (await ctx.db.selectFrom('history').selectAll().orderBy('created_at', 'desc').limit(24).execute()).reverse()
 
-  const images: AppBskyEmbedImages.Image[] = []
+  const images: app.bsky.embed.images.Image[] = []
   images.push(await generateImageLex(ctx.agent, ctx.logger, generateDailyPostImage(historyPostData)))
   images.push(await generateImageLex(ctx.agent, ctx.logger, generateDailyLikeImage(historyPostData)))
 
@@ -143,7 +146,7 @@ export const weekly = async (ctx: BotContext): Promise<void> => {
   const historyPostData = (await ctx.db.selectFrom('history').selectAll().orderBy('created_at', 'desc').limit(7*24).execute()).reverse()
   const historyPosterData = (await ctx.db.selectFrom('history_poster').selectAll().orderBy('created_at', 'desc').limit(7).execute()).reverse()
 
-  const images: AppBskyEmbedImages.Image[] = []
+  const images: app.bsky.embed.images.Image[] = []
   images.push(await generateImageLex(ctx.agent, ctx.logger, generateWeeklyPostImage(historyPostData)))
   images.push(await generateImageLex(ctx.agent, ctx.logger, generateWeeklyLikeImage(historyPostData)))
   images.push(await generateImageLex(ctx.agent, ctx.logger, generateJpPosterImage('One-week', historyPosterData)))
@@ -161,7 +164,7 @@ export const monthly = async (ctx: BotContext): Promise<void> => {
   const historyPostData = (await ctx.db.selectFrom('history').selectAll().orderBy('created_at', 'asc').execute()).filter(v => new Date(v.created_at).toLocaleDateString('sv-SE', {year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'JST'}).includes(targetDay.split('-').slice(0, 2).join('-')))
   const historyPosterData = await ctx.db.selectFrom('history_poster').selectAll().orderBy('created_at', 'asc').where('created_at', 'like', `${targetDay.split('-').slice(0, 2).join('-')}-%`).execute()
 
-  const images: AppBskyEmbedImages.Image[] = []
+  const images: app.bsky.embed.images.Image[] = []
   images.push(await generateImageLex(ctx.agent, ctx.logger, generateAveragePostImage('One-month', historyPostData)))
   images.push(await generateImageLex(ctx.agent, ctx.logger, generateAverageLikeImage('One-month', historyPostData)))
   images.push(await generateImageLex(ctx.agent, ctx.logger, generateJpPosterImage('One-month', historyPosterData)))
@@ -179,7 +182,7 @@ export const yearly = async (ctx: BotContext): Promise<void> => {
   const historyPostData = (await ctx.db.selectFrom('history').selectAll().orderBy('created_at', 'asc').execute()).filter(v => new Date(v.created_at).toLocaleDateString('sv-SE', {year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'JST'}).includes(targetDay.split('-')[0]))
   const historyPosterData = await ctx.db.selectFrom('history_poster').selectAll().orderBy('created_at', 'asc').where('created_at', 'like', `${targetDay.split('-')[0]}-%`).execute()
 
-  const rootImages: AppBskyEmbedImages.Image[] = []
+  const rootImages: app.bsky.embed.images.Image[] = []
   rootImages.push(await generateImageLex(ctx.agent, ctx.logger, generateAveragePostImage('One-year', historyPostData)))
   rootImages.push(await generateImageLex(ctx.agent, ctx.logger, generateAverageLikeImage('One-year', historyPostData)))
   rootImages.push(await generateImageLex(ctx.agent, ctx.logger, generateJpPosterImage('One-year', historyPosterData)))
@@ -204,14 +207,14 @@ export const yearly = async (ctx: BotContext): Promise<void> => {
   await createPost(ctx.agent, ctx.logger, child2Text, [], {root: rootPost, parent: child1})
 }
 
-const createPost = async (agent: AtpAgent, logger: Logger, text: string, images: AppBskyEmbedImages.Image[], reply?: {root: {cid: string, uri: string}, parent: {cid: string, uri: string}}): Promise<{uri: string, cid: string}> => {
+const createPost = async (agent: AtpAgent, logger: Logger, text: string, images: app.bsky.embed.images.Image[], reply?: app.bsky.feed.post.ReplyRef): Promise<com.atproto.repo.strongRef.Main> => {
   try {
-    const record: Partial<AppBskyFeedPost.Record> & Omit<AppBskyFeedPost.Record, 'createdAt'> = {$type: 'app.bsky.feed.post', text, langs: ['ja']}
+    const record: Partial<app.bsky.feed.post.Main> & Omit<app.bsky.feed.post.Main, 'createdAt'> = {$type: 'app.bsky.feed.post', text, langs: ['ja']}
     if (images.length > 0) record.embed = {$type: 'app.bsky.embed.images', images}
     if (reply) record.reply = reply
     const res = await agent.post(record)
     logger.info(text)
-    return res
+    return res as com.atproto.repo.strongRef.Main
   } catch (e: unknown) {
     if (e instanceof XRPCError) {
       logger.error(`AtpAgent could not create post. ( ${e.message.replace('Error: ', '')} ) Try again now...`)
@@ -222,10 +225,20 @@ const createPost = async (agent: AtpAgent, logger: Logger, text: string, images:
   }
 }
 
-const generateImageLex = async (agent: AtpAgent, logger: Logger, imageData: imageData): Promise<AppBskyEmbedImages.Image> => {
+const generateImageLex = async (agent: AtpAgent, logger: Logger, imageData: imageData): Promise<app.bsky.embed.images.Image> => {
   try {
     const uploaded = await agent.uploadBlob(imageData.buffer)
-    return {$type: 'app.bsky.embed.images#image', image: uploaded.data.blob, aspectRatio: {...imageData.aspectRatio}, alt: imageData.title}
+    return {
+      $type: 'app.bsky.embed.images#image',
+      image: {
+        $type: "blob",
+        mimeType: uploaded.data.blob.mimeType,
+        ref: uploaded.data.blob.ref,
+        size: uploaded.data.blob.size,
+      },
+      aspectRatio: {...imageData.aspectRatio},
+      alt: imageData.title
+    }
   } catch (e: unknown) {
     if (e instanceof XRPCError) {
       logger.error(`AtpAgent could not upload blob. ( ${e.message.replace('Error: ', '')} ) Try again now...`)
@@ -242,7 +255,7 @@ const getDifference = (a: Set<string>, b: Set<string>): Set<string> => {
   )
 }
 
-const getAllPosts = async (agent: AtpAgent, logger: Logger, uris: string[]): Promise<AppBskyFeedGetPosts.OutputSchema['posts']> => {
+const getAllPosts = async (agent: AtpAgent, logger: Logger, uris: AtUriString[]): Promise<AppBskyFeedGetPosts.OutputSchema['posts']> => {
   const maxUriSize = 25
   const posts: AppBskyFeedGetPosts.OutputSchema['posts'] = []
   for (const sepUris of uris.flatMap((_, i, a) => i % maxUriSize ? [] : [a.slice(i, i + maxUriSize)])) {
@@ -251,7 +264,7 @@ const getAllPosts = async (agent: AtpAgent, logger: Logger, uris: string[]): Pro
   return posts
 }
 
-const getPosts = async (agent: AtpAgent, logger: Logger, uris: string[]): Promise<AppBskyFeedGetPosts.OutputSchema['posts']> => {
+const getPosts = async (agent: AtpAgent, logger: Logger, uris: AtUriString[]): Promise<AppBskyFeedGetPosts.OutputSchema['posts']> => {
   try {
     return (await agent.getPosts({uris})).data.posts
   } catch (e: unknown) {
@@ -264,22 +277,39 @@ const getPosts = async (agent: AtpAgent, logger: Logger, uris: string[]): Promis
   }
 }
 
-export const isJa = (record: unknown): boolean => {
-  if (record && typeof record === 'object') {
-    let searchtext: string = ''
-    if ('text' in record) searchtext += `${record.text}\n`
-    if ('embed' in record && record.embed && typeof record.embed === 'object') {
-      if ('images' in record.embed && Array.isArray(record.embed.images)) {
-        for (const image of record.embed.images) searchtext += `${image.alt}\n`
-      }
-      if ('media' in record.embed && record.embed.media && typeof record.embed.media === 'object' && 'images' in record.embed.media && Array.isArray(record.embed.media.images)) {
-        for (const image of record.embed.media.images) searchtext += `${image.alt}\n`
-      }
-      if ('alt' in record.embed) searchtext += `${record.embed.alt}\n`
+export const isJa = (record: app.bsky.feed.post.Main): boolean => {
+  let searchtext: string = record.text
+  if (record.embed) {
+    if (isImages(record.embed)) {
+      for (const image of record.embed.images) searchtext += `\n${image.alt}`
     }
-    if (('langs' in record && Array.isArray(record.langs) && record.langs.includes('ja')) || searchtext.match(/^.*[ぁ-んァ-ヶｱ-ﾝﾞﾟー]+.*$/)) {
-      return true
+    if (isRecordWithMedia(record.embed) && 'images' in record.embed.media) {
+      for (const image of record.embed.media.images) searchtext += `\n${image.alt}`
+    }
+    if (isVideo(record.embed)) {
+      searchtext += `\n${record.embed.alt}`
     }
   }
+  if (record.langs?.includes('ja') || searchtext.match(/^.*[ぁ-んァ-ヶｱ-ﾝﾞﾟー]+.*$/)) return true
   return false
+}
+
+export const isImages = (obj: Record<string, unknown>): obj is app.bsky.embed.images.Main => {
+  return app.bsky.embed.images.$isTypeOf(obj)
+}
+
+export const isRecordWithMedia = (obj: Record<string, unknown>): obj is app.bsky.embed.recordWithMedia.Main => {
+  return app.bsky.embed.recordWithMedia.$isTypeOf(obj)
+}
+
+export const isVideo = (obj: Record<string, unknown>): obj is app.bsky.embed.video.Main => {
+  return app.bsky.embed.video.$isTypeOf(obj)
+}
+
+export const isPost = (obj: Record<string, unknown>): obj is app.bsky.feed.post.Main => {
+  return app.bsky.feed.post.$isTypeOf(obj)
+}
+
+export const isLike = (obj: Record<string, unknown>): obj is app.bsky.feed.like.Main => {
+  return app.bsky.feed.like.$isTypeOf(obj)
 }

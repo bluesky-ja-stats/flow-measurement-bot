@@ -1,25 +1,48 @@
 {
-  "$schema": "https://www.schemastore.org/tsconfig.json",
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": ["@tsconfig/node22/tsconfig.json"],
   "compilerOptions": {
-    "target": "ES2024",
-    "lib": ["ES2024", "ScriptHost"],
+    "composite": true,
 
-    "module": "CommonJS",
-    "rootDir": "./src",
-    "moduleResolution": "Node10",
-
-    "outDir": "./dist",
-
-    "esModuleInterop": true,
-    "forceConsistentCasingInFileNames": true,
-
+    "checkJs": true,
     "strict": true,
+    "allowUnusedLabels": false,
+    "allowUnreachableCode": false,
+    "exactOptionalPropertyTypes": false,
+    "noFallthroughCasesInSwitch": false,
+    "noImplicitAny": false,
+    "noImplicitReturns": false,
+    "noUnusedLocals": true,
+    "noUnusedParameters": false,
 
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "allowSyntheticDefaultImports": true,
+    "forceConsistentCasingInFileNames": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "preserveSymlinks": false,
+    "useDefineForClassFields": true,
+
+    "moduleResolution": "node16",
+    "resolveJsonModule": true,
+    "rewriteRelativeImportExtensions": true,
+    "verbatimModuleSyntax": true,
+    "types": [],
+
+    "noErrorTruncation": true,
+    "declaration": true,
+    "declarationMap": true,
+    "inlineSources": true,
+    "sourceMap": true,
+    "jsx": "preserve",
+    "module": "Node20",
+    "target": "ES2023",
+
+    "rootDir": "./src",
+    "outDir": "./dist"
   },
-  "include": ["./src"],
-  "exclude": [
-    "./dist",
-    "./node_modules"
-  ]
+  "typeAcquisition": {
+    "enable": false
+  },
+  "include": ["./src"]
 }

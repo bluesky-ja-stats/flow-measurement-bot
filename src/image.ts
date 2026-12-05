@@ -1,7 +1,7 @@
 import { Chart } from 'chart.js/auto'
 import { createCanvas } from '@napi-rs/canvas'
-import type { SelectHistory, SelectPosterHistory } from './db/types'
-import type { imageData } from './types'
+import type { SelectHistory, SelectPosterHistory } from './db/types.js'
+import type { imageData } from './types.js'
 
 Chart.register([{
   id: 'customCanvasBackgroundColor',

@@ -1,44 +1,47 @@
 {
   "name": "flow-measurement-bot",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "Flow Measurement Bot",
-  "main": "./dist/index.js",
-  "scripts": {
-    "dev": "ts-node ./src/index.ts",
-    "clean": "rimraf ./dist",
-    "build": "tsc -p ./",
-    "start": "node ./dist/index.js"
-  },
   "keywords": [],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/bluesky-ja-stats/flow-measurement-bot.git"
   },
   "author": "raitako_1",
-  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/index.js",
   "dependencies": {
-    "@atproto/api": "^0.15.27",
-    "@atproto/identity": "^0.4.10",
-    "@atproto/xrpc": "^0.7.7",
-    "@napi-rs/canvas": "^0.1.88",
-    "atingester": "^1.0.2",
-    "better-sqlite3": "^12.5.0",
-    "chart.js": "^4.5.1",
-    "cron": "^4.4.0",
-    "dotenv": "^16.6.1",
-    "envalid": "^8.1.1",
-    "kysely": "^0.28.9"
+    "@atproto/api": "^0.33.1",
+    "@atproto/identity": "^0.5.29",
+    "@atproto/lex": "^0.8.1",
+    "@atproto/xrpc": "^0.8.22",
+    "@napi-rs/canvas": "^1.2.1",
+    "atingester": "^1.1.1",
+    "better-sqlite3": "^12.11.1",
+    "chart.js": "^4.6.2",
+    "cron": "^4.4.2",
+    "dotenv": "^18.0.10",
+    "envalid": "^8.2.0",
+    "kysely": "^0.29.9"
   },
   "devDependencies": {
+    "@tsconfig/node22": "^22.0.7",
     "@types/better-sqlite3": "^7.6.13",
-    "@types/node": "^22.19.3",
-    "rimraf": "^6.1.2",
-    "ts-node": "^10.9.2",
-    "typescript": "^5.9.3"
+    "@types/node": "^22.20.7",
+    "rimraf": "^6.1.4",
+    "typescript": "^6.0.3"
   },
-  "engines": {
-    "node": ">= 22.14.0",
-    "pnpm": ">= 10.3.0"
+  "scripts": {
+    "lex:build": "lex build --clear --indexFile",
+    "lex:install": "lex install",
+    "lex:update": "lex update",
+    "clean": "rimraf ./dist ./tsconfig.tsbuildinfo",
+    "build": "tsc -p ./",
+    "start": "node ./dist/index.js"
   },
-  "packageManager": "pnpm@10.8.0"
+  "packageManager": "pnpm@11.5.2"
 }

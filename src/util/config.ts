@@ -2,8 +2,8 @@ import dotenv from 'dotenv'
 import { cleanEnv, str, testOnly } from 'envalid'
 import AtpAgent from '@atproto/api'
 import { IdResolver } from '@atproto/identity'
-import { type Database } from '../db'
-import { type Logger } from './logger'
+import { type Database } from '../db/index.js'
+import { type Logger } from './logger.js'
 
 export interface BotContext {
   agent: AtpAgent

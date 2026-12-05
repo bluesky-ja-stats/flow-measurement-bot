@@ -1,11 +1,11 @@
 console.log('Starting...')
 
 import { initIngester } from 'atingester'
-import { Bot } from './bot'
-import { closeSignal } from './cmds/stop'
-import { setupCmd } from './util/cmd'
-import { type BotConfig, env } from './util/config'
-import { createLogger } from './util/logger'
+import { Bot } from './bot.js'
+import { closeSignal } from './cmds/stop.js'
+import { setupCmd } from './util/cmd.js'
+import { type BotConfig, env } from './util/config.js'
+import { createLogger } from './util/logger.js'
 
 const run = async () => {
   const logger = createLogger(['Runner'])

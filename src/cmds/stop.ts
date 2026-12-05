@@ -1,5 +1,5 @@
-import { Bot } from '../bot'
-import { Logger } from '../util/logger'
+import { Bot } from '../bot.js'
+import { type Logger } from '../util/logger.js'
 
 export default async (bot: Bot, logger: Logger, args: string[]): Promise<void> => {
   await closeSignal(bot, logger)

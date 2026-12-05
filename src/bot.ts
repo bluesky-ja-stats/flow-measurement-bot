@@ -2,10 +2,11 @@ import { Jetstream } from 'atingester'
 import { CronJob } from 'cron'
 import { AtpAgent } from '@atproto/api'
 import { IdResolver, parseToAtprotoDocument } from '@atproto/identity'
-import { createDb, migrateToLatest } from './db'
-import { isJa, hourly, daily, weekly, monthly, yearly } from './job'
-import type { BotContext, BotConfig } from './util/config'
-import { createLogger } from './util/logger'
+import { createDb, migrateToLatest } from './db/index.js'
+import { isJa, isPost, hourly, daily, weekly, monthly, yearly } from './job.js'
+import { app } from './lexicons/index.js'
+import type { BotContext, BotConfig } from './util/config.js'
+import { createLogger } from './util/logger.js'
 
 export class Bot {
   public ctx: BotContext
@@ -52,7 +53,7 @@ export class Bot {
       idResolver,
       handleEvent: async (evt) => {
         if (evt.event === 'create') {
-          if (evt.collection === 'app.bsky.feed.post') {
+          if (evt.collection === app.bsky.feed.post.$nsid && isPost(evt.record)) {
             await db
               .insertInto('tmp_poster')
               .values({
@@ -73,10 +74,11 @@ export class Bot {
       onInfo: jetstreamLogger.info,
       onError: (err: Error) => jetstreamLogger.error(err.message),
       service: cfg.jetstream.service,
-      compress: true,
-      filterCollections: ['app.bsky.feed.post'],
+      compress: false,
+      filterCollections: [app.bsky.feed.post.$nsid],
       excludeIdentity: true,
       excludeAccount: true,
+      excludeSync: true,
     })
 
     const ctx: BotContext = {

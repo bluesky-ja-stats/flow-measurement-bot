@@ -8,7 +8,10 @@ export interface Cursors {
   }
   likes: {
     all: AtUriString[]
-    ja: string[]
+    posts: {
+      all: string[]
+      ja: string[]
+    }
   }
 }
 

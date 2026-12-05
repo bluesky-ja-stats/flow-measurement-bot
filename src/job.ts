@@ -1,6 +1,7 @@
 import { Jetstream } from 'atingester'
 import { AtpAgent, type AppBskyFeedGetPosts } from '@atproto/api'
 import type { AtUriString } from '@atproto/lex'
+import { AtUri } from '@atproto/syntax'
 import { XRPCError } from '@atproto/xrpc'
 import type { HistoryPosterTable } from './db/types.js'
 import {
@@ -31,7 +32,10 @@ export const hourly = async (ctx: BotContext): Promise<void> => {
     },
     likes: {
       all: [],
-      ja: [],
+      posts: {
+        all: [],
+        ja: [],
+      },
     },
   }
   const jetstream = new Jetstream({
@@ -66,10 +70,18 @@ export const hourly = async (ctx: BotContext): Promise<void> => {
 
   ctx.logger.debug('close処理')
   const posts = await getAllPosts(ctx.agent, ctx.logger, cursors.likes.all)
-  for (const post of posts) if (isPost(post.record) && isJa(post.record)) cursors.likes.ja.push(post.uri)
+  for (const post of posts) {
+    if (isPost(post.record)) {
+      if (isJa(post.record)) {
+        cursors.likes.posts.ja.push(post.uri)
+      } else {
+        cursors.likes.posts.all.push(post.uri)
+      }
+    }
+  }
 
   // DBに保存
-  await ctx.db.insertInto('history').values({ created_at: d.toISOString(), like_all: cursors.likes.all.length*60/measureSecond, like_jp: cursors.likes.ja.length*60/measureSecond, post_all: cursors.posts.all.length*60/measureSecond, post_jp: cursors.posts.ja.length*60/measureSecond }).execute()
+  await ctx.db.insertInto('history').values({ created_at: d.toISOString(), like_all: cursors.likes.posts.all.length*60/measureSecond, like_jp: cursors.likes.posts.ja.length*60/measureSecond, post_all: cursors.posts.all.length*60/measureSecond, post_jp: cursors.posts.ja.length*60/measureSecond }).execute()
 
   // DBからデータを取得しグラフを描画
   const historyPostData = (await ctx.db.selectFrom('history').selectAll().orderBy('created_at', 'desc').limit(24).execute()).reverse()
@@ -78,7 +90,7 @@ export const hourly = async (ctx: BotContext): Promise<void> => {
   images.push(await generateImageLex(ctx.agent, ctx.logger, generateDailyPostImage(historyPostData)))
   images.push(await generateImageLex(ctx.agent, ctx.logger, generateDailyLikeImage(historyPostData)))
 
-  const text = `【測定データ】\n\n測定対象: ${d.toLocaleString('sv-SE', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'JST'})}\n測定時間: ${measureSecond.toLocaleString('ja-JP')}秒\n\n日本語を含む投稿: ${(cursors.posts.ja.length*60/measureSecond).toLocaleString('ja-JP')} [post/min]\n全ての投稿　　　: ${(cursors.posts.all.length*60/measureSecond).toLocaleString('ja-JP')} [post/min]\n\n日本語を含む投稿へのいいね: ${(cursors.likes.ja.length*60/measureSecond).toLocaleString('ja-JP')} [like/min]\n全てのいいね　　　　　　　: ${(cursors.likes.all.length*60/measureSecond).toLocaleString('ja-JP')} [like/min]`
+  const text = `【測定データ】\n\n測定対象: ${d.toLocaleString('sv-SE', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'JST'})}\n測定時間: ${measureSecond.toLocaleString('ja-JP')}秒\n\n日本語を含む投稿: ${(cursors.posts.ja.length*60/measureSecond).toLocaleString('ja-JP')} [post/min]\n全ての投稿　　　: ${(cursors.posts.all.length*60/measureSecond).toLocaleString('ja-JP')} [post/min]\n\n日本語を含む投稿へのいいね: ${(cursors.likes.posts.ja.length*60/measureSecond).toLocaleString('ja-JP')} [like/min]\n全てのいいね　　　　　　　: ${(cursors.likes.posts.all.length*60/measureSecond).toLocaleString('ja-JP')} [like/min]`
   await createPost(ctx.agent, ctx.logger, text, images)
 }
 
@@ -266,7 +278,7 @@ const getAllPosts = async (agent: AtpAgent, logger: Logger, uris: AtUriString[])
 
 const getPosts = async (agent: AtpAgent, logger: Logger, uris: AtUriString[]): Promise<AppBskyFeedGetPosts.OutputSchema['posts']> => {
   try {
-    return (await agent.getPosts({uris})).data.posts
+    return (await agent.getPosts({uris: uris.filter(uri => new AtUri(uri).collectionSafe === app.bsky.feed.post.$nsid)})).data.posts
   } catch (e: unknown) {
     if (e instanceof XRPCError) {
       logger.error(`AtpAgent could not get posts. ( ${e.message.replace('Error: ', '')} ) Try again now...`)

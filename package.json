@@ -18,6 +18,7 @@
     "@atproto/api": "^0.33.1",
     "@atproto/identity": "^0.5.29",
     "@atproto/lex": "^0.8.1",
+    "@atproto/syntax": "^0.8.0",
     "@atproto/xrpc": "^0.8.22",
     "@napi-rs/canvas": "^1.2.1",
     "atingester": "^1.1.1",

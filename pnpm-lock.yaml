@@ -17,6 +17,9 @@ importers:
       '@atproto/lex':
         specifier: ^0.8.1
         version: 0.8.1
+      '@atproto/syntax':
+        specifier: ^0.8.0
+        version: 0.8.0
       '@atproto/xrpc':
         specifier: ^0.8.22
         version: 0.8.22
